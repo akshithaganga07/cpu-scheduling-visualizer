@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPU Scheduling Visualizer</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; }
+
+  header { background: #1a1d2e; border-bottom: 1px solid #2d3148; padding: 1rem 2rem; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 1.2rem; font-weight: 600; color: #7c9ef8; }
+  header p { font-size: 0.8rem; color: #64748b; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 2rem; }
+
+  .card { background: #1a1d2e; border: 1px solid #2d3148; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; }
+  .card-title { font-size: 0.75rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 1rem; }
+
+  .algo-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .algo-btn { padding: 8px 18px; border-radius: 8px; border: 1px solid #2d3148; background: transparent; color: #94a3b8; font-size: 13px; cursor: pointer; transition: all 0.15s; }
+  .algo-btn:hover { border-color: #7c9ef8; color: #7c9ef8; }
+  .algo-btn.active { background: #1e2d5a; border-color: #7c9ef8; color: #7c9ef8; font-weight: 600; }
+  .quantum-box { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #64748b; margin-left: 8px; }
+  .quantum-box input { width: 55px; background: #0f1117; border: 1px solid #2d3148; border-radius: 6px; color: #e2e8f0; padding: 6px 8px; font-size: 13px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 12px; color: #64748b; font-weight: 500; border-bottom: 1px solid #2d3148; font-size: 12px; }
+  td { padding: 8px 12px; border-bottom: 1px solid #1e2232; }
+  tr:last-child td { border-bottom: none; }
+  td input { background: #0f1117; border: 1px solid #2d3148; border-radius: 6px; color: #e2e8f0; padding: 5px 8px; font-size: 13px; width: 70px; }
+  td input:focus { outline: none; border-color: #7c9ef8; }
+
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn { padding: 9px 20px; border-radius: 8px; border: 1px solid #2d3148; background: transparent; color: #e2e8f0; font-size: 13px; cursor: pointer; transition: all 0.15s; }
+  .btn:hover { background: #1e2232; }
+  .btn-primary { background: #1e2d5a; border-color: #7c9ef8; color: #7c9ef8; font-weight: 600; }
+  .btn-primary:hover { background: #253570; }
+  .btn-danger { border-color: #e24b4a; color: #e24b4a; }
+  .btn-danger:hover { background: #2d1a1a; }
+
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .metric { background: #0f1117; border: 1px solid #2d3148; border-radius: 10px; padding: 14px 16px; }
+  .metric .lbl { font-size: 11px; color: #64748b; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .metric .val { font-size: 26px; font-weight: 600; color: #7c9ef8; }
+  .metric .unit { font-size: 12px; color: #64748b; margin-left: 3px; }
+
+  .gantt-wrap { overflow-x: auto; }
+  .gantt-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; min-width: 500px; }
+  .gantt-label { width: 32px; font-size: 12px; font-weight: 600; color: #94a3b8; text-align: right; flex-shrink: 0; }
+  .gantt-track { flex: 1; height: 30px; background: #0f1117; border-radius: 6px; position: relative; border: 1px solid #2d3148; }
+  .gantt-block { position: absolute; height: 100%; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; color: white; transition: opacity 0.2s; cursor: default; }
+  .gantt-block:hover { opacity: 0.8; }
+  .time-axis { position: relative; height: 20px; margin-left: 42px; min-width: 500px; }
+  .tick { position: absolute; font-size: 10px; color: #475569; transform: translateX(-50%); }
+
+  .res-table td:nth-child(6) { color: #f59e0b; }
+  .res-table td:nth-child(7) { color: #7c9ef8; }
+
+  .p-dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 6px; vertical-align: middle; }
+
+  .hidden { display: none; }
+  .empty { text-align: center; padding: 2rem; color: #475569; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>⚙️ CPU Scheduling Visualizer</h1>
+    <p>Simulate FCFS · SJF · Round Robin · Priority — with live Gantt charts</p>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- Algorithm Selection -->
+  <div class="card">
+    <div class="card-title">Algorithm</div>
+    <div class="algo-row">
+      <button class="algo-btn active" onclick="setAlgo('fcfs', this)">FCFS</button>
+      <button class="algo-btn" onclick="setAlgo('sjf', this)">SJF (Non-preemptive)</button>
+      <button class="algo-btn" onclick="setAlgo('rr', this)">Round Robin</button>
+      <button class="algo-btn" onclick="setAlgo('priority', this)">Priority</button>
+      <div class="quantum-box hidden" id="rr-ctrl">
+        Quantum: <input type="number" id="quantum" value="2" min="1" max="20"> ms
+      </div>
+    </div>
+  </div>
+
+  <!-- Process Table -->
+  <div class="card">
+    <div class="card-title">Processes</div>
+    <table>
+      <thead>
+        <tr>
+          <th>Process</th>
+          <th>Arrival time (ms)</th>
+          <th>Burst time (ms)</th>
+          <th id="pri-th" class="hidden">Priority (1 = highest)</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="proc-body"></tbody>
+    </table>
+  </div>
+
+  <!-- Buttons -->
+  <div class="btn-row" style="margin-bottom:1.5rem">
+    <button class="btn btn-primary" onclick="addProcess()">＋ Add process</button>
+    <button class="btn btn-primary" onclick="runSimulation()">▶ Run simulation</button>
+    <button class="btn btn-danger" onclick="resetAll()">↺ Reset</button>
+  </div>
+
+  <!-- Results -->
+  <div id="results" class="hidden">
+
+    <div class="metrics">
+      <div class="metric"><div class="lbl">Avg waiting time</div><div class="val" id="m-awt">—<span class="unit">ms</span></div></div>
+      <div class="metric"><div class="lbl">Avg turnaround</div><div class="val" id="m-tat">—<span class="unit">ms</span></div></div>
+      <div class="metric"><div class="lbl">CPU utilization</div><div class="val" id="m-cpu">—<span class="unit">%</span></div></div>
+      <div class="metric"><div class="lbl">Throughput</div><div class="val" id="m-tp">—<span class="unit">p/ms</span></div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Gantt Chart</div>
+      <div class="gantt-wrap">
+        <div id="gantt-rows"></div>
+        <div class="time-axis" id="time-axis"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Process details</div>
+      <table class="res-table">
+        <thead>
+          <tr>
+            <th>Process</th><th>Arrival</th><th>Burst</th>
+            <th>Start</th><th>Finish</th><th>Waiting</th><th>Turnaround</th>
+          </tr>
+        </thead>
+        <tbody id="res-body"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Turnaround time comparison</div>
+      <div style="position:relative;height:220px">
+        <canvas id="tatChart"></canvas>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const COLORS = ['#7c9ef8','#34d399','#f87171','#fbbf24','#a78bfa','#38bdf8','#fb923c','#4ade80'];
+let algo = 'fcfs', processes = [], pid = 1, chartInst = null;
+
+function setAlgo(a, btn) {
+  algo = a;
+  document.querySelectorAll('.algo-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('rr-ctrl').classList.toggle('hidden', a !== 'rr');
+  document.getElementById('pri-th').classList.toggle('hidden', a !== 'priority');
+  document.querySelectorAll('.pri-td').forEach(td => td.classList.toggle('hidden', a !== 'priority'));
+}
+
+function addProcess() {
+  const id = `P${pid++}`;
+  const color = COLORS[processes.length % COLORS.length];
+  processes.push({ id, arrival: 0, burst: 4, priority: 1, color });
+  renderTable();
+}
+
+function removeProcess(i) {
+  processes.splice(i, 1);
+  renderTable();
+}
+
+function renderTable() {
+  const body = document.getElementById('proc-body');
+  body.innerHTML = '';
+  processes.forEach((p, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="p-dot" style="background:${p.color}"></span>${p.id}</td>
+      <td><input type="number" value="${p.arrival}" min="0" onchange="processes[${i}].arrival=+this.value"></td>
+      <td><input type="number" value="${p.burst}" min="1" onchange="processes[${i}].burst=+this.value"></td>
+      <td class="pri-td ${algo !== 'priority' ? 'hidden' : ''}">
+        <input type="number" value="${p.priority}" min="1" onchange="processes[${i}].priority=+this.value">
+      </td>
+      <td><button class="btn btn-danger" style="padding:4px 10px;font-size:11px" onclick="removeProcess(${i})">✕</button></td>`;
+    body.appendChild(tr);
+  });
+}
+
+async function runSimulation() {
+  if (!processes.length) { alert('Please add at least one process.'); return; }
+  const payload = {
+    algo,
+    processes: processes.map(p => ({ ...p })),
+    quantum: document.getElementById('quantum').value
+  };
+  const res = await fetch('/simulate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  renderResults(data);
+}
+
+function renderResults(data) {
+  const { timeline, stats } = data;
+  document.getElementById('m-awt').innerHTML = `${stats.avg_waiting}<span class="unit"> ms</span>`;
+  document.getElementById('m-tat').innerHTML = `${stats.avg_turnaround}<span class="unit"> ms</span>`;
+  document.getElementById('m-cpu').innerHTML = `${stats.cpu_utilization}<span class="unit"> %</span>`;
+  document.getElementById('m-tp').innerHTML = `${stats.throughput}<span class="unit"> p/ms</span>`;
+
+  const totalTime = Math.max(...timeline.map(t => t.end));
+  const pIds = [...new Set(timeline.map(t => t.id))];
+  const colorMap = {};
+  processes.forEach(p => colorMap[p.id] = p.color);
+
+  const ganttRows = document.getElementById('gantt-rows');
+  ganttRows.innerHTML = '';
+  pIds.forEach(pid => {
+    const segs = timeline.filter(t => t.id === pid);
+    const color = colorMap[pid] || '#7c9ef8';
+    const row = document.createElement('div');
+    row.className = 'gantt-row';
+    const label = document.createElement('div');
+    label.className = 'gantt-label';
+    label.textContent = pid;
+    const track = document.createElement('div');
+    track.className = 'gantt-track';
+    segs.forEach(seg => {
+      const blk = document.createElement('div');
+      blk.className = 'gantt-block';
+      blk.style.left = (seg.start / totalTime * 100) + '%';
+      blk.style.width = ((seg.end - seg.start) / totalTime * 100) + '%';
+      blk.style.background = color;
+      blk.title = `${pid}: ${seg.start}ms → ${seg.end}ms (${seg.end - seg.start}ms)`;
+      blk.textContent = `${seg.end - seg.start}ms`;
+      track.appendChild(blk);
+    });
+    row.appendChild(label);
+    row.appendChild(track);
+    ganttRows.appendChild(row);
+  });
+
+  const timeAxis = document.getElementById('time-axis');
+  timeAxis.innerHTML = '';
+  const step = Math.ceil(totalTime / 10);
+  for (let t = 0; t <= totalTime; t += step) {
+    const tick = document.createElement('span');
+    tick.className = 'tick';
+    tick.style.left = (t / totalTime * 100) + '%';
+    tick.textContent = t;
+    timeAxis.appendChild(tick);
+  }
+
+  const resBody = document.getElementById('res-body');
+  resBody.innerHTML = '';
+  stats.processes.forEach(p => {
+    const color = colorMap[p.id] || '#7c9ef8';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="p-dot" style="background:${color}"></span>${p.id}</td>
+      <td>${p.arrival}</td><td>${p.burst}</td>
+      <td>${p.start}</td><td>${p.finish}</td>
+      <td>${p.waiting}</td><td>${p.turnaround}</td>`;
+    resBody.appendChild(tr);
+  });
+
+  if (chartInst) chartInst.destroy();
+  const ctx = document.getElementById('tatChart').getContext('2d');
+  chartInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: stats.processes.map(p => p.id),
+      datasets: [
+        { label: 'Waiting time', data: stats.processes.map(p => p.waiting), backgroundColor: '#f59e0b' },
+        { label: 'Burst time', data: stats.processes.map(p => p.burst), backgroundColor: '#7c9ef8' }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#94a3b8' } } },
+      scales: {
+        x: { stacked: true, ticks: { color: '#64748b' }, grid: { color: '#1e2232' } },
+        y: { stacked: true, ticks: { color: '#64748b' }, grid: { color: '#1e2232' } }
+      }
+    }
+  });
+
+  document.getElementById('results').classList.remove('hidden');
+}
+
+function resetAll() {
+  processes = []; pid = 1;
+  renderTable();
+  document.getElementById('results').classList.add('hidden');
+}
+
+// Default processes
+[['P1', 0, 5, 1], ['P2', 2, 3, 2], ['P3', 4, 6, 3]].forEach(([id, a, b, pr], i) => {
+  processes.push({ id, arrival: a, burst: b, priority: pr, color: COLORS[i] });
+  pid++;
+});
+renderTable();
+</script>
+</body>
+</html>
